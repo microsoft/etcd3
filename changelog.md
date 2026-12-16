@@ -11,6 +11,8 @@
 - **feat:** add async-iterable range streaming through `MultiRangeBuilder.stream()`.
 - **fix:** reopen watch streams after a rejected creation so existing and queued watchers
   recover on older etcd servers.
+- **fix:** re-authenticate and reopen the watch stream when etcd rejects a watch creation for an
+  invalid auth token, so watchers resume from their revision instead of ending with an error.
 - **feat:** add explicit resource management for clients, streams, watches, leases, locks, and
   elections. `Etcd3` and low-level response streams support synchronous `using`; resources whose
   cleanup waits for etcd support `await using`:

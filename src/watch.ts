@@ -7,6 +7,7 @@ import {
   castGrpcErrorMessage,
   ClientRuntimeError,
   EtcdError,
+  EtcdInvalidAuthTokenError,
   EtcdWatchStreamEnded,
 } from './errors.js';
 import { Range } from './range.js';
@@ -156,6 +157,7 @@ export class WatchManager {
   constructor(
     private readonly client: RPC.WatchClient,
     private readonly initialBackoff: IBackoffFactory<void>,
+    private readonly invalidateAuthentication: () => void = () => undefined,
   ) {
     this.backoff = initialBackoff.next();
   }
@@ -385,6 +387,17 @@ export class WatchManager {
    * Handles the creation of a new watcher from etcd.
    */
   private handleCreatedResponse(res: RPC.IWatchResponse) {
+    if (
+      res.canceled &&
+      castGrpcErrorMessage(res.cancel_reason) instanceof EtcdInvalidAuthTokenError
+    ) {
+      // The stream was opened with a token that etcd no longer accepts. Reopen
+      // it with a new token so that every watcher resumes from its revision.
+      this.invalidateAuthentication();
+      this.getStream().cancel();
+      return;
+    }
+
     this.backoff = this.initialBackoff.next();
     const watcher = this.getQueue().handleCreate(res);
     if (res.canceled) {

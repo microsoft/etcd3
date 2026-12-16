@@ -71,6 +71,7 @@ export class Namespace {
     this.watchManager = new WatchManager(
       this.watchClient,
       options.faultHandling?.watchBackoff ?? new ExponentialBackoff(),
+      () => pool.invalidateAuthentication(),
     );
   }
 
