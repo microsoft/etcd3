@@ -397,6 +397,14 @@ export class ConnectionPool implements ICallable<Host> {
   }
 
   /**
+   * Discards the cached auth tokens, so that the next call to each host
+   * authenticates again.
+   */
+  public invalidateAuthentication(): void {
+    this.authenticator.invalidateMetadata();
+  }
+
+  /**
    * Sets a mock interface to use instead of hitting real services.
    */
   public mock(callable: ICallable<Host>) {
