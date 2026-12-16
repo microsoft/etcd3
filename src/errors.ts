@@ -216,7 +216,9 @@ export class EtcdAuthenticationFailedError extends Error {}
 
 /**
  * EtcdInvalidAuthTokenError is thrown when an invalid or expired authentication
- * token is presented.
+ * token is presented. This includes a token minted before the current auth
+ * store revision, which any user, role, or password change raises. The client
+ * recovers by re-authenticating.
  */
 export class EtcdInvalidAuthTokenError extends Error {}
 
@@ -273,6 +275,7 @@ const grpcMessageToError = new Map<string, IErrorCtor>([
   ['etcdserver: authentication failed, invalid user ID or password', EtcdAuthenticationFailedError],
   ['etcdserver: permission denied', EtcdPermissionDeniedError],
   ['etcdserver: invalid auth token', EtcdInvalidAuthTokenError],
+  ['etcdserver: revision of auth store is old', EtcdInvalidAuthTokenError],
   ['etcdserver: requested lease not found', EtcdLeaseInvalidError],
 ]);
 
