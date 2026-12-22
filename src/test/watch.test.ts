@@ -95,11 +95,13 @@ async function createFakeWatchManager() {
     duration: 0,
     next: () => backoff,
   };
+  const invalidateAuthentication = vi.fn();
   const manager = new WatchManager(
     { watch } as unknown as RPC.WatchClient,
     { next: () => backoff } as any,
+    invalidateAuthentication,
   );
-  return { manager, stream, watch };
+  return { manager, stream, watch, invalidateAuthentication };
 }
 
 async function waitForFirstWatchRequest(stream: FakeWatchStream) {
@@ -247,6 +249,42 @@ describe('WatchManager protocol handling', () => {
     nextStream.emitData(watchResponse({ created: true, watch_id: '2' }));
     await connected;
     expect(queued.id).toBe('2');
+  });
+
+  it('re-authenticates and reopens the stream after a creation is rejected for an invalid auth token', async () => {
+    const { manager, stream, watch, invalidateAuthentication } = await createFakeWatchManager();
+    const existing = new Watcher(manager, NSApplicator.default, { key: Buffer.from('existing') });
+    await waitForFirstWatchRequest(stream);
+    stream.emitData(watchResponse({ created: true }));
+
+    const rejected = new Watcher(manager, NSApplicator.default, { key: Buffer.from('rejected') });
+    const errors = vi.fn();
+    rejected.on('error', errors);
+    const connected = onceEvent(rejected, 'connected', 'error');
+    const nextStream = new FakeWatchStream();
+    watch.mockResolvedValueOnce(nextStream);
+
+    stream.emitData(
+      watchResponse({
+        created: true,
+        canceled: true,
+        watch_id: '-1',
+        cancel_reason: 'rpc error: code = Unauthenticated desc = etcdserver: invalid auth token',
+      }),
+    );
+
+    expect(invalidateAuthentication).toHaveBeenCalledOnce();
+    expect(stream.cancelCount).toBe(1);
+    stream.emitError(new Error('watch stream canceled'));
+
+    await waitForFirstWatchRequest(nextStream);
+    expect(nextStream.writes[0]).toEqual({ create_request: existing.request });
+    nextStream.emitData(watchResponse({ created: true }));
+    expect(nextStream.writes[1]).toEqual({ create_request: rejected.request });
+    nextStream.emitData(watchResponse({ created: true, watch_id: '2' }));
+    await connected;
+    expect(rejected.id).toBe('2');
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it('emits the complete watch request while connecting', async () => {
